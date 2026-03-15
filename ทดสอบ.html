@@ -1,0 +1,728 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ตู้ปลาอัตโนมัติ</title>
+  <link href="https://fonts.googleapis.com/css2?family=Kanit:wght@300;400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+  
+  <script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-app.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-database.js"></script>
+
+  <style>
+    :root { 
+      --primary-color: #ff4a26; 
+      --bg-color: #f0f4f8; 
+      --card-bg: #ffffff; 
+      --success: #28a745; 
+      --danger: #dc3545; 
+      --shadow-soft: 0 8px 24px rgba(149, 157, 165, 0.1);
+      --shadow-hover: 0 15px 35px rgba(149, 157, 165, 0.2);
+    }
+
+    body { 
+      font-family: 'Kanit', sans-serif; 
+      background: linear-gradient(135deg, #e0f2fe 0%, #f0f4f8 100%); 
+      margin: 0; padding: 0; color: #333; min-height: 100vh; 
+    }
+
+    /* Header & Clock */
+    .header { 
+      background: linear-gradient(90deg, #a44f00, #f78843, #ffffff); 
+      color: white; padding: 20px 30px; font-size: 24px; font-weight: 500; 
+      display: flex; justify-content: space-between; align-items: center; 
+      box-shadow: 0 4px 12px rgba(0,0,0,0.1); 
+    }
+    .clock-display { 
+      font-family: 'Courier New', monospace; font-weight: bold; font-size: 22px; 
+      background: rgba(0,0,0,0.2); padding: 5px 15px; border-radius: 10px; 
+    }
+
+    /* Tabs */
+    .tab-container { display: flex; justify-content: center; margin: 20px 0; padding: 0 10px;}
+    .tab { 
+      display: flex; background: white; border-radius: 30px; padding: 5px; 
+      box-shadow: var(--shadow-soft); width: 100%; max-width: 600px; overflow-x: auto;
+    }
+    .tab button { 
+      flex: 1; padding: 12px; border: none; background: none; font-size: 14px; 
+      cursor: pointer; border-radius: 25px; transition: 0.3s; color: #777; min-width: 100px; white-space: nowrap;
+    }
+    .tab button.active { background: var(--primary-color); color: white; font-weight: 500; }
+    .tab button:hover:not(.active) { background: #fff5f2; color: var(--primary-color); }
+
+    .container { padding: 10px 20px 40px; max-width: 1000px; margin: auto; }
+    .dashboard-row { display: flex; flex-wrap: wrap; gap: 20px; justify-content: center; }
+
+    /* Card Hover */
+    .card { 
+      flex: 1; min-width: 300px; background: var(--card-bg); padding: 25px; 
+      border-radius: 20px; box-shadow: var(--shadow-soft); 
+      transition: all 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275); 
+    }
+    .card:hover { transform: translateY(-5px); box-shadow: var(--shadow-hover); }
+
+    .status-title { 
+      font-size: 18px; color: #555; margin-bottom: 20px; display: flex; 
+      align-items: center; gap: 10px; border-bottom: 2px solid #f0f4f8; padding-bottom: 10px; font-weight: 600;
+    }
+
+    .status-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 15px; }
+    .status-item { 
+      background: #f8fafc; padding: 20px 15px; border-radius: 15px; 
+      text-align: center; border: 1px solid #edf2f7; transition: 0.3s;
+    }
+    .status-item.full-width { grid-column: span 2; }
+    .status-val { display: block; font-size: 18px; font-weight: 500; margin-top: 8px; }
+
+    /* Summary & Cost Box */
+    .summary-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 15px; margin-bottom: 25px; }
+    .summary-box { background: linear-gradient(135deg, #ffffff, #f8fafc); border: 1px solid #e2e8f0; padding: 15px; border-radius: 15px; text-align: center; box-shadow: 0 4px 6px rgba(0,0,0,0.02); }
+    .summary-box h4 { margin: 0 0 10px 0; color: #475569; font-size: 16px; }
+    .summary-stat { font-size: 14px; color: #64748b; margin-bottom: 5px; }
+    .summary-time { font-size: 18px; font-weight: bold; color: var(--primary-color); font-family: monospace; }
+    .cost-badge { background: #d1fae5; color: #047857; font-weight: 600; padding: 4px 10px; border-radius: 12px; display: inline-block; margin-top: 8px; font-size: 14px;}
+    
+    .running-badge { background: #dcfce7; color: #166534; font-size: 11px; padding: 2px 8px; border-radius: 10px; margin-left: 5px; display: inline-block; animation: pulse 1.5s infinite; vertical-align: middle;}
+    .stopped-badge { background: #f1f5f9; color: #64748b; font-size: 11px; padding: 2px 8px; border-radius: 10px; margin-left: 5px; display: inline-block; border: 1px solid #e2e8f0; vertical-align: middle;}
+    @keyframes pulse { 0% { opacity: 1; } 50% { opacity: 0.5; } 100% { opacity: 1; } }
+
+    /* Buttons */
+    .control-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 15px; }
+    .btn { 
+      border: none; padding: 15px 10px; border-radius: 12px; color: white; 
+      font-size: 14px; cursor: pointer; transition: all 0.2s; 
+      display: flex; flex-direction: column; align-items: center; gap: 8px; 
+      box-shadow: 0 4px 0 rgba(0,0,0,0.1); font-family: inherit;
+    }
+    .btn:hover { filter: brightness(1.1); transform: translateY(-3px); box-shadow: 0 6px 12px rgba(0,0,0,0.15); }
+    .btn:active { transform: translateY(2px); box-shadow: none; }
+
+    .btn-light { background: #6366f1; } 
+    .btn-oxy { background: #06b6d4; } 
+    .btn-off { background: #94a3b8; }
+    .btn-feed { background: linear-gradient(45deg, #f59e0b, #ef4444); grid-column: span 2; flex-direction: row; justify-content: center; font-size: 16px; }
+    .btn-clean { background: #8b5cf6; grid-column: span 2; flex-direction: row; justify-content: center; font-size: 16px; }
+    .btn-clean.active { background: #ef4444; }
+
+    /* History Table */
+    .history-table-container { overflow-x: auto; background: #fff; border-radius: 15px; border: 1px solid #edf2f7; max-height: 350px;}
+    table { width: 100%; border-collapse: collapse; }
+    th { text-align: left; padding: 12px; background: #f8fafc; color: #777; font-weight: 500; border-bottom: 2px solid #eee; position: sticky; top: 0; }
+    td { padding: 12px; border-bottom: 1px solid #eee; font-size: 14px; }
+
+    /* Settings Form */
+    .input-group { margin-bottom: 15px; }
+    label { display: block; margin-bottom: 5px; font-weight: 500; font-size: 14px;}
+    input[type="time"], input[type="number"], input[type="date"] { 
+      width: 100%; padding: 12px; border: 2px solid #edf2f7; border-radius: 10px; 
+      font-family: inherit; box-sizing: border-box; transition: 0.3s;
+    }
+    input[type="time"]:focus, input[type="number"]:focus, input[type="date"]:focus { border-color: var(--primary-color); outline: none; box-shadow: 0 0 8px rgba(255,74,38,0.2); }
+    .btn-save { background: var(--primary-color); width: 100%; padding: 15px; border-radius: 12px; color: white; font-weight: bold; border: none; cursor: pointer; margin-top: 10px; transition: 0.3s; font-family: inherit; font-size: 16px; }
+    .btn-save:hover { background: #e03a1a; transform: translateY(-2px); box-shadow: 0 5px 15px rgba(255,74,38,0.3); }
+
+    .on-text { color: var(--success); font-weight: bold; } 
+    .off-text { color: var(--danger); font-weight: bold;}
+    .feed-text { color: #f59e0b; font-weight: bold; }
+
+    /* --- Calendar Styles --- */
+    .cal-header-row { display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px; }
+    .cal-nav-btn { background: #f1f5f9; border: none; width: 40px; height: 40px; border-radius: 50%; cursor: pointer; color: #475569; transition: 0.2s; display: flex; align-items: center; justify-content: center;}
+    .cal-nav-btn:hover { background: var(--primary-color); color: white; }
+    .cal-month-title { font-size: 20px; font-weight: 600; color: #333; margin: 0; }
+    
+    .calendar-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 5px; background: #e2e8f0; border: 1px solid #e2e8f0; border-radius: 10px; overflow: hidden;}
+    .cal-day-name { background: #f8fafc; text-align: center; padding: 10px 5px; font-weight: 600; font-size: 14px; color: #64748b; }
+    .cal-cell { background: white; min-height: 80px; padding: 5px; display: flex; flex-direction: column; transition: 0.2s;}
+    .cal-cell:hover { background: #f8fafc; }
+    .cal-cell.empty { background: #fcfcfc; }
+    .cal-date-num { font-size: 14px; font-weight: 600; color: #333; margin-bottom: 5px;}
+    .cal-cell.today .cal-date-num { background: var(--primary-color); color: white; width: 22px; height: 22px; border-radius: 50%; display: flex; align-items: center; justify-content: center; }
+    
+    .cal-data-row { font-size: 11px; margin-bottom: 2px; display: flex; align-items: center; justify-content: space-between;}
+    .cal-data-val { font-weight: bold; color: #047857;}
+    .cal-data-empty { font-size: 11px; color: #cbd5e1; text-align: center; margin-top: 10px; font-style: italic;}
+    .cal-summary-box { background: #fff5f2; border: 1px solid #ffd6cc; padding: 15px; border-radius: 12px; text-align: center; margin-bottom: 20px;}
+    .cal-summary-box h3 { margin: 0 0 5px 0; color: var(--primary-color); font-size: 24px;}
+    .cal-summary-box p { margin: 0; color: #64748b; font-size: 14px;}
+
+    @media (max-width: 600px) {
+      .cal-cell { min-height: 60px; padding: 3px; }
+      .cal-data-row { flex-direction: column; align-items: flex-start; }
+      .cal-data-row i { display: none; }
+    }
+  </style>
+</head>
+<body>
+
+  <div class="header">
+    <div style="display: flex; align-items: center; gap: 12px;">
+      <img src="https://cdn.phototourl.com/uploads/2026-03-10-52ac6c17-3e8d-44a1-81e3-74d04b626c70.png" alt="Logo" style="height: 45px; width: auto; filter: drop-shadow(0px 2px 4px rgba(0,0,0,0.2));">
+      <span>ตู้ปลาอัตโนมัติ</span>
+    </div>
+    <div class="clock-display" id="clock">00:00:00</div>
+  </div>
+  
+  <div class="tab-container">
+    <div class="tab">
+      <button id="btn-status" class="tablinks active" onclick="openTab(event, 'Status')">หน้าหลัก</button>
+      <button id="btn-history" class="tablinks" onclick="openTab(event, 'History')">ประวัติวันนี้</button>
+      <button id="btn-calendar" class="tablinks" onclick="openTab(event, 'Calendar')">ปฏิทินสรุป</button> 
+      <button id="btn-settings" class="tablinks" onclick="openTab(event, 'Settings')">ตั้งค่า</button>
+    </div>
+  </div>
+
+  <div id="Status" class="tabcontent">
+    <div class="container dashboard-row">
+      <div class="card">
+        <div class="status-title"><i class="fas fa-microchip"></i> สถานะอุปกรณ์</div>
+        <div class="status-grid">
+          <div class="status-item"><span>หลอดไฟ</span><span id="s-light" class="status-val">...</span></div>
+          <div class="status-item"><span>ออกซิเจน</span><span id="s-oxy" class="status-val">...</span></div>
+          <div class="status-item full-width"><span>ระบบให้อาหาร</span><span id="s-feed" class="status-val">รอคำสั่ง...</span></div>
+        </div>
+      </div>
+      <div class="card">
+        <div class="status-title"><i class="fas fa-gamepad"></i> แผงควบคุม</div>
+        <div class="control-grid">
+          <button class="btn btn-light" onclick="toggle('light', 'on')"><i class="fas fa-lightbulb"></i>เปิดไฟ</button>
+          <button class="btn btn-off" onclick="toggle('light', 'off')"><i class="fas fa-power-off"></i>ปิดไฟ</button>
+          <button class="btn btn-oxy" onclick="toggle('oxygen', 'on')"><i class="fas fa-wind"></i>เปิดออกซิเจน</button>
+          <button class="btn btn-off" onclick="toggle('oxygen', 'off')"><i class="fas fa-power-off"></i>ปิดออกซิเจน</button>
+          <button class="btn btn-feed" onclick="feed()"><i class="fas fa-utensils"></i> ให้อาหารทันที</button>
+          <button id="btn-clean" class="btn btn-clean" onclick="toggleCleanMode()">
+            <i class="fas fa-soap"></i> โหมดล้างตู้ปลา (ปิดอุปกรณ์)
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="History" class="tabcontent" style="display:none;">
+    <div class="container">
+      <div class="card">
+        <div class="status-title" style="justify-content: space-between; flex-wrap: wrap;">
+          <div><i class="fas fa-chart-pie"></i> เลือกวันที่ดูประวัติ</div>
+          <input type="date" id="history-date-picker" style="width: auto; padding: 6px; font-family: inherit;">
+        </div>
+        
+        <div class="summary-grid">
+            <div class="summary-box">
+                <h4><i class="fas fa-lightbulb" style="color:#6366f1;"></i> หลอดไฟ</h4>
+                <div class="summary-stat">เปิดใช้งาน: <span id="sum-count-light">0</span> ครั้ง</div>
+                <div class="summary-time" id="sum-time-light">00:00:00</div>
+                <div class="cost-badge" id="cost-light">ค่าไฟ: 0.00 บาท</div>
+            </div>
+            <div class="summary-box">
+                <h4><i class="fas fa-wind" style="color:#06b6d4;"></i> ออกซิเจน</h4>
+                <div class="summary-stat">เปิดใช้งาน: <span id="sum-count-oxy">0</span> ครั้ง</div>
+                <div class="summary-time" id="sum-time-oxy">00:00:00</div>
+                <div class="cost-badge" id="cost-oxy">ค่าไฟ: 0.00 บาท</div>
+            </div>
+            <div class="summary-box">
+                <h4><i class="fas fa-utensils" style="color:#f59e0b;"></i> ให้อาหาร</h4>
+                <div class="summary-stat">สั่งงานไปแล้ว: <span id="sum-count-feed">0</span> ครั้ง</div>
+                <div class="summary-time" id="sum-time-feed" style="color: #f59e0b;">00:00:00</div>
+                <div class="cost-badge" id="cost-feed">ค่าไฟ: 0.00 บาท</div>
+            </div>
+        </div>
+
+        <div class="status-title" style="margin-top: 30px;"><i class="fas fa-list"></i> ประวัติล่าสุด</div>
+        <div class="history-table-container">
+          <table>
+            <thead><tr><th>วัน-เวลา</th><th>อุปกรณ์</th><th>สถานะ</th></tr></thead>
+            <tbody id="history-body">
+              <tr><td colspan="3" style="text-align:center; padding:20px; color:#999;">กำลังโหลดข้อมูล...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="Calendar" class="tabcontent" style="display:none;">
+    <div class="container">
+      <div class="card">
+        <div class="cal-header-row">
+          <button class="cal-nav-btn" onclick="changeMonth(-1)"><i class="fas fa-chevron-left"></i></button>
+          <h2 class="cal-month-title" id="cal-month-year-display">โหลดข้อมูล...</h2>
+          <button class="cal-nav-btn" onclick="changeMonth(1)"><i class="fas fa-chevron-right"></i></button>
+        </div>
+
+        <div class="cal-summary-box">
+          <p style="margin-bottom: 10px;">สรุปการทำงานเดือนนี้ (ค่าไฟรวม <b id="cal-total-cost" style="color:var(--danger); font-size:18px;">0.00 บาท</b>)</p>
+          <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(100px, 1fr)); gap: 10px; font-size: 14px;">
+            <div style="background: white; padding: 10px; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.05);">
+              <div style="color:#6366f1; font-weight:bold; margin-bottom:5px;"><i class="fas fa-lightbulb"></i> หลอดไฟ</div>
+              <div><span id="cal-sum-light-count" style="font-weight:bold;">0</span> ครั้ง</div>
+              <div id="cal-sum-light-time" style="font-family:monospace; color:#555; margin-top:3px;">00:00:00</div>
+            </div>
+            <div style="background: white; padding: 10px; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.05);">
+              <div style="color:#06b6d4; font-weight:bold; margin-bottom:5px;"><i class="fas fa-wind"></i> ออกซิเจน</div>
+              <div><span id="cal-sum-oxy-count" style="font-weight:bold;">0</span> ครั้ง</div>
+              <div id="cal-sum-oxy-time" style="font-family:monospace; color:#555; margin-top:3px;">00:00:00</div>
+            </div>
+            <div style="background: white; padding: 10px; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.05);">
+              <div style="color:#f59e0b; font-weight:bold; margin-bottom:5px;"><i class="fas fa-utensils"></i> ให้อาหาร</div>
+              <div><span id="cal-sum-feed-count" style="font-weight:bold;">0</span> ครั้ง</div>
+              <div id="cal-sum-feed-time" style="font-family:monospace; color:#555; margin-top:3px;">00:00:00</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="calendar-grid" id="calendar-grid">
+          <div class="cal-day-name" style="color:#ef4444;">อา.</div>
+          <div class="cal-day-name">จ.</div>
+          <div class="cal-day-name">อ.</div>
+          <div class="cal-day-name">พ.</div>
+          <div class="cal-day-name">พฤ.</div>
+          <div class="cal-day-name">ศ.</div>
+          <div class="cal-day-name" style="color:#6366f1;">ส.</div>
+        </div>
+
+      </div>
+    </div>
+  </div>
+
+  <div id="Settings" class="tabcontent" style="display:none;">
+    <div class="container">
+      <form id="timerForm" onsubmit="saveSettings(event)">
+        
+        <div class="dashboard-row">
+          
+          <div class="card" style="flex: 1; max-width: 450px;">
+            <div class="status-title"><i class="fas fa-clock"></i> ตั้งเวลาทำงาน (Cloud)</div>
+            <div class="status-grid" style="grid-template-columns: 1fr;">
+              <div class="input-group"><label>เวลาเปิดไฟ:</label><input type="time" name="lightOn" id="in-lightOn"></div>
+              <div class="input-group"><label>เวลาปิดไฟ:</label><input type="time" name="lightOff" id="in-lightOff"></div>
+              <div class="input-group"><label>เวลาให้อาหาร:</label><input type="time" name="feedTime" id="in-feedTime"></div>
+            </div>
+          </div>
+
+          <div class="card" style="flex: 1; max-width: 450px;">
+            <div class="status-title"><i class="fas fa-bolt"></i> ตั้งค่าพลังงานอุปกรณ์ (วัตต์ & แรงดันไฟ)</div>
+            
+            <div style="display: flex; gap: 15px; margin-bottom: 10px;">
+              <div class="input-group" style="flex: 1; margin-bottom: 0;">
+                <label>กำลังไฟหลอดไฟ (W):</label><input type="number" name="lightWatts" id="in-lightWatts" placeholder="เช่น 20">
+              </div>
+              <div class="input-group" style="flex: 1; margin-bottom: 0;">
+                <label>แรงดันหลอดไฟ (DC):</label><input type="number" min="5" max="24" name="lightVoltage" id="in-lightVoltage" placeholder="เช่น 5, 12">
+              </div>
+            </div>
+
+            <div style="display: flex; gap: 15px; margin-bottom: 10px;">
+              <div class="input-group" style="flex: 1; margin-bottom: 0;">
+                <label>กำลังไฟออกซิเจน (W):</label><input type="number" name="oxyWatts" id="in-oxyWatts" placeholder="เช่น 5">
+              </div>
+              <div class="input-group" style="flex: 1; margin-bottom: 0;">
+                <label>แรงดันออกซิเจน (DC):</label><input type="number" min="5" max="24" name="oxyVoltage" id="in-oxyVoltage" placeholder="เช่น 5, 12">
+              </div>
+            </div>
+
+            <div style="display: flex; gap: 15px; margin-bottom: 10px;">
+              <div class="input-group" style="flex: 1; margin-bottom: 0;">
+                <label>กำลังไฟให้อาหาร (W):</label><input type="number" name="feedWatts" id="in-feedWatts" placeholder="เช่น 5">
+              </div>
+              <div class="input-group" style="flex: 1; margin-bottom: 0;">
+                <label>แรงดันให้อาหาร (DC):</label><input type="number" min="5" max="24" name="feedVoltage" id="in-feedVoltage" placeholder="เช่น 5, 12">
+              </div>
+            </div>
+
+            <div class="input-group full-width" style="margin-top: 15px;">
+              <label>ค่าไฟบ้าน (บาท/หน่วย):</label><input type="number" step="0.1" name="powerRate" id="in-powerRate" placeholder="เช่น 4.5">
+            </div>
+          </div>
+
+        </div>
+
+        <div style="margin-top: 25px; display: flex; justify-content: center;">
+          <button type="submit" class="btn-save" style="max-width: 400px; font-size: 18px;">
+            <i class="fas fa-save"></i> บันทึกข้อมูลทั้งหมดลง Cloud
+          </button>
+        </div>
+
+      </form>
+    </div>
+  </div>
+
+  <script>
+    // --- Firebase Setup ---
+    const firebaseConfig = {
+      apiKey: "AIzaSyDw0Y6-Fb2d2yDCsNPmg2HfwU5KGJ6HDv0",
+      authDomain: "ton12-3fdec.firebaseapp.com",
+      databaseURL: "https://ton12-3fdec-default-rtdb.asia-southeast1.firebasedatabase.app",
+      projectId: "ton12-3fdec",
+      storageBucket: "ton12-3fdec.firebasestorage.app",
+      messagingSenderId: "605181275408",
+      appId: "1:605181275408:web:62be0df8ff6af16fa34995",
+      measurementId: "G-5Y3NH3SR9F"
+    };
+    firebase.initializeApp(firebaseConfig);
+    const db = firebase.database();
+
+    // --- Core Data & Local Storage ---
+    const getTodayStr = () => new Date().toLocaleDateString('th-TH');
+    
+    // ฟังก์ชันสร้าง Format ปี-เดือน-วัน (YYYY-MM-DD) สำหรับ Date Picker และ Firebase
+    const getYYYYMMDD = (d) => {
+        return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+    };
+    const getYYYYMM = (dateObj) => {
+      let m = (dateObj.getMonth() + 1).toString().padStart(2, '0');
+      return `${dateObj.getFullYear()}-${m}`;
+    };
+    const getDD = (dateObj) => dateObj.getDate().toString().padStart(2, '0');
+
+    let aquaData = {
+      date: getTodayStr(),
+      light: { ms: 0, count: 0, lastStart: null, isOn: false },
+      oxy: { ms: 0, count: 0, lastStart: null, isOn: false },
+      feed: { ms: 0, count: 0, lastStart: null, isOn: false } 
+    };
+
+    try {
+      let saved = localStorage.getItem('aquaTankData');
+      if(saved) {
+        let parsed = JSON.parse(saved);
+        if(parsed.date === getTodayStr()) aquaData = parsed; 
+        if(!aquaData.feed.ms) aquaData.feed = { ms: 0, count: aquaData.feed.count || 0, lastStart: null, isOn: false };
+      }
+    } catch(e) {}
+    const saveAquaData = () => localStorage.setItem('aquaTankData', JSON.stringify(aquaData));
+
+    let elecSettings = { lightW: 20, oxyW: 5, feedW: 5, rate: 4.5 };
+    let currentTotalCostToday = 0; 
+
+    // --- Date Picker Logic ---
+    const datePicker = document.getElementById('history-date-picker');
+    datePicker.value = getYYYYMMDD(new Date()); 
+
+    datePicker.addEventListener('change', (e) => {
+        const selectedDate = e.target.value; 
+        if (selectedDate !== getYYYYMMDD(new Date())) {
+            fetchHistoryData(selectedDate);
+        }
+    });
+
+    function fetchHistoryData(dateStr) {
+        if(!dateStr) return;
+        const parts = dateStr.split('-'); 
+        const path = `/daily_stats/${parts[0]}-${parts[1]}/${parts[2]}`;
+        
+        db.ref(path).once('value').then(snap => {
+            const data = snap.val();
+            if (data) {
+                document.getElementById('sum-time-light').innerText = msToHMS(data.lightMs || 0);
+                document.getElementById('sum-time-oxy').innerText = msToHMS(data.oxyMs || 0);
+                document.getElementById('sum-time-feed').innerText = msToHMS(data.feedMs || 0);
+
+                let lCost = (elecSettings.lightW / 1000) * ((data.lightMs || 0) / 3600000) * elecSettings.rate;
+                let oCost = (elecSettings.oxyW / 1000) * ((data.oxyMs || 0) / 3600000) * elecSettings.rate;
+                let fCost = (elecSettings.feedW / 1000) * ((data.feedMs || 0) / 3600000) * elecSettings.rate;
+
+                document.getElementById('cost-light').innerText = `ค่าไฟ: ${lCost.toFixed(3)} บาท`;
+                document.getElementById('cost-oxy').innerText = `ค่าไฟ: ${oCost.toFixed(3)} บาท`;
+                document.getElementById('cost-feed').innerText = `ค่าไฟ: ${fCost.toFixed(3)} บาท`;
+
+                document.getElementById('sum-count-light').innerText = "-";
+                document.getElementById('sum-count-oxy').innerText = "-";
+                document.getElementById('sum-count-feed').innerText = "-";
+            } else {
+                alert("ไม่พบข้อมูลสถิติในวันที่: " + dateStr);
+                document.getElementById('sum-time-light').innerText = "00:00:00";
+                document.getElementById('sum-time-oxy').innerText = "00:00:00";
+                document.getElementById('sum-time-feed').innerText = "00:00:00";
+                document.getElementById('cost-light').innerText = "ค่าไฟ: 0.00 บาท";
+                document.getElementById('cost-oxy').innerText = "ค่าไฟ: 0.00 บาท";
+                document.getElementById('cost-feed').innerText = "ค่าไฟ: 0.00 บาท";
+                document.getElementById('sum-count-light').innerText = "0";
+                document.getElementById('sum-count-oxy').innerText = "0";
+                document.getElementById('sum-count-feed').innerText = "0";
+            }
+        });
+    }
+
+    // --- UI Navigation ---
+    function openTab(evt, tabName) {
+      let tabcontent = document.getElementsByClassName("tabcontent");
+      for (let i = 0; i < tabcontent.length; i++) tabcontent[i].style.display = "none";
+      let tablinks = document.getElementsByClassName("tablinks");
+      for (let i = 0; i < tablinks.length; i++) tablinks[i].className = tablinks[i].className.replace(" active", "");
+      document.getElementById(tabName).style.display = "block";
+      evt.currentTarget.className += " active";
+      
+      if(tabName === 'Calendar') renderCalendar();
+    }
+
+    // --- Controls ---
+    function toggle(device, state) {
+      const val = (state === 'on');
+      if(device === 'light') db.ref('/control/light_manual').set(val);
+      if(device === 'oxygen') db.ref('/control/oxy_manual').set(val);
+    }
+    function feed() { if(confirm("ยืนยันการให้อาหารทันที?")) db.ref('/control/feed_now').set(1); }
+
+    let isCleanMode = false;
+    function toggleCleanMode() {
+      isCleanMode = !isCleanMode;
+      const btn = document.getElementById("btn-clean");
+      if (isCleanMode) {
+        db.ref('/control/light_manual').set(false);
+        db.ref('/control/oxy_manual').set(false);
+        btn.innerHTML = '<i class="fas fa-play"></i> เลิกล้างตู้ปลา (เปิดอุปกรณ์ทั้งหมด)';
+        btn.classList.add('active'); 
+      } else {
+        db.ref('/control/light_manual').set(true);
+        db.ref('/control/oxy_manual').set(true);
+        btn.innerHTML = '<i class="fas fa-soap"></i> โหมดล้างตู้ปลา (ปิดอุปกรณ์)';
+        btn.classList.remove('active'); 
+      }
+    }
+
+    // --- Settings ---
+    function saveSettings(e) {
+      e.preventDefault();
+      const fd = new FormData(document.getElementById('timerForm'));
+      db.ref('/settings').update({
+        lightOn: fd.get('lightOn'), lightOff: fd.get('lightOff'), feedTime: fd.get('feedTime'),
+        lightWatts: fd.get('lightWatts') || 20, 
+        oxyWatts: fd.get('oxyWatts') || 5, 
+        feedWatts: fd.get('feedWatts') || 5, 
+        powerRate: fd.get('powerRate') || 4.5,
+        lightVoltage: fd.get('lightVoltage') || 5, 
+        oxyVoltage: fd.get('oxyVoltage') || 5,     
+        feedVoltage: fd.get('feedVoltage') || 5    
+      }).then(() => alert("บันทึกการตั้งค่าทั้งหมดสำเร็จ!"));
+    }
+
+    // --- Firebase Listeners ---
+    db.ref('/settings').on('value', snap => {
+      const s = snap.val() || {};
+      document.getElementById("in-lightOn").value = s.lightOn || "";
+      document.getElementById("in-lightOff").value = s.lightOff || "";
+      document.getElementById("in-feedTime").value = s.feedTime || "";
+      
+      document.getElementById("in-lightWatts").value = s.lightWatts || "20";
+      document.getElementById("in-lightVoltage").value = s.lightVoltage || "5"; 
+      
+      document.getElementById("in-oxyWatts").value = s.oxyWatts || "5";
+      document.getElementById("in-oxyVoltage").value = s.oxyVoltage || "5"; 
+      
+      document.getElementById("in-feedWatts").value = s.feedWatts || "5"; 
+      document.getElementById("in-feedVoltage").value = s.feedVoltage || "5"; 
+      
+      document.getElementById("in-powerRate").value = s.powerRate || "4.5";
+
+      elecSettings.lightW = parseFloat(s.lightWatts) || 20;
+      elecSettings.oxyW = parseFloat(s.oxyWatts) || 5;
+      elecSettings.feedW = parseFloat(s.feedWatts) || 5;
+      elecSettings.rate = parseFloat(s.powerRate) || 4.5;
+      
+      elecSettings.lightV = parseFloat(s.lightVoltage) || 5;
+      elecSettings.oxyV = parseFloat(s.oxyVoltage) || 5;
+      elecSettings.feedV = parseFloat(s.feedVoltage) || 5;
+    });
+
+    db.ref('/control').on('value', (snapshot) => {
+      const data = snapshot.val() || {};
+      let isLOn = !!data.light_manual; let isOOn = !!data.oxy_manual; let isFOn = (data.feed_now === 1);
+
+      document.getElementById("s-light").innerHTML = isLOn ? '<span class="on-text">● เปิดอยู่</span>' : '<span class="off-text">○ ปิดอยู่</span>';
+      document.getElementById("s-oxy").innerHTML = isOOn ? '<span class="on-text">● เปิดอยู่</span>' : '<span class="off-text">○ ปิดอยู่</span>';
+      document.getElementById("s-feed").innerHTML = isFOn ? '<span class="feed-text"><i class="fas fa-spinner fa-spin"></i> กำลังให้อาหาร...</span>' : '<span class="off-text" style="color:#777;">รอคำสั่ง / ตามเวลา</span>';
+
+      const updateDeviceTimer = (deviceObj, isOn) => {
+        if (isOn && !deviceObj.isOn) { deviceObj.isOn = true; deviceObj.lastStart = Date.now(); deviceObj.count++; } 
+        else if (!isOn && deviceObj.isOn) { deviceObj.isOn = false; if(deviceObj.lastStart) deviceObj.ms += (Date.now() - deviceObj.lastStart); deviceObj.lastStart = null; } 
+        else if (isOn && deviceObj.isOn && !deviceObj.lastStart) { deviceObj.lastStart = Date.now(); }
+      };
+
+      updateDeviceTimer(aquaData.light, isLOn);
+      updateDeviceTimer(aquaData.oxy, isOOn);
+      updateDeviceTimer(aquaData.feed, isFOn);
+      saveAquaData();
+    });
+
+    db.ref('/history').limitToLast(20).on('value', snap => {
+      let data = snap.val(); let html = '';
+      if(!data) { html = '<tr><td colspan="3" style="text-align:center;">ยังไม่มีประวัติ</td></tr>'; } 
+      else {
+        Object.keys(data).reverse().forEach(k => {
+          let item = data[k];
+          let isOn = (item.status || '').includes('เปิด') || (item.status || '').includes('ทำงาน');
+          html += `<tr><td>${item.time||'-'}</td><td><b>${item.device||'-'}</b></td><td><span class="${isOn?'on-text':'off-text'}">${item.status||'-'}</span></td></tr>`;
+        });
+      }
+      document.getElementById('history-body').innerHTML = html;
+    });
+
+    // --- Utilities ---
+    function msToHMS(ms) {
+      if(ms < 0) ms = 0;
+      let s = Math.floor(ms / 1000);
+      let h = Math.floor(s / 3600).toString().padStart(2, '0');
+      let m = Math.floor((s % 3600) / 60).toString().padStart(2, '0');
+      let sec = (s % 60).toString().padStart(2, '0');
+      return `${h}:${m}:${sec}`;
+    }
+
+    // --- Calendar System ---
+    let calDate = new Date(); 
+    const monthNames = ["มกราคม", "กุมภาพันธ์", "มีนาคม", "เมษายน", "พฤษภาคม", "มิถุนายน", "กรกฎาคม", "สิงหาคม", "กันยายน", "ตุลาคม", "พฤศจิกายน", "ธันวาคม"];
+
+    function changeMonth(dir) {
+      calDate.setMonth(calDate.getMonth() + dir);
+      renderCalendar();
+    }
+
+    function renderCalendar() {
+      const year = calDate.getFullYear();
+      const month = calDate.getMonth();
+      document.getElementById("cal-month-year-display").innerText = `${monthNames[month]} ${year}`;
+      
+      const firstDay = new Date(year, month, 1).getDay(); 
+      const daysInMonth = new Date(year, month + 1, 0).getDate(); 
+      
+      const grid = document.getElementById("calendar-grid");
+      const headers = Array.from(grid.querySelectorAll('.cal-day-name'));
+      grid.innerHTML = '';
+      headers.forEach(h => grid.appendChild(h));
+
+      for(let i=0; i<firstDay; i++) {
+        let emptyCell = document.createElement("div");
+        emptyCell.className = "cal-cell empty";
+        grid.appendChild(emptyCell);
+      }
+
+      let yyyy_mm = `${year}-${(month+1).toString().padStart(2, '0')}`;
+      let todayStr = getYYYYMM(new Date()) + "-" + getDD(new Date());
+
+      for(let d=1; d<=daysInMonth; d++) {
+        let cell = document.createElement("div");
+        cell.className = "cal-cell";
+        let dateKey = `${yyyy_mm}-${d.toString().padStart(2, '0')}`;
+        
+        if(dateKey === todayStr) cell.classList.add('today');
+
+        cell.innerHTML = `
+          <div class="cal-date-num">${d}</div>
+          <div id="cal-data-${dateKey}" class="cal-data-empty">ไม่มีข้อมูล</div>
+        `;
+        grid.appendChild(cell);
+      }
+
+      fetchMonthData(yyyy_mm);
+    }
+
+    function fetchMonthData(yyyy_mm) {
+      db.ref(`/daily_stats/${yyyy_mm}`).once('value').then(snap => {
+        let data = snap.val() || {};
+        let totalMonthCost = 0;
+
+        let sumLightMs = 0, sumLightCount = 0;
+        let sumOxyMs = 0, sumOxyCount = 0;
+        let sumFeedMs = 0, sumFeedCount = 0;
+
+        for (let dd in data) {
+          let dayData = data[dd];
+          
+          sumLightMs += (dayData.lightMs || 0);
+          sumLightCount += (dayData.lightCount || 0);
+          sumOxyMs += (dayData.oxyMs || 0);
+          sumOxyCount += (dayData.oxyCount || 0);
+          sumFeedMs += (dayData.feedMs || 0);
+          sumFeedCount += (dayData.feedCount || 0);
+
+          let cellDataEl = document.getElementById(`cal-data-${yyyy_mm}-${dd}`);
+          if(cellDataEl) {
+            let dCost = parseFloat(dayData.cost || 0);
+            totalMonthCost += dCost;
+            cellDataEl.className = ""; 
+            cellDataEl.innerHTML = `
+              <div class="cal-data-row"><i class="fas fa-bolt" style="color:#f59e0b"></i> <span class="cal-data-val">${dCost.toFixed(2)} ฿</span></div>
+            `;
+          }
+        }
+
+        document.getElementById("cal-total-cost").innerText = `${totalMonthCost.toFixed(2)} บาท`;
+        document.getElementById("cal-sum-light-count").innerText = sumLightCount;
+        document.getElementById("cal-sum-light-time").innerText = msToHMS(sumLightMs);
+        document.getElementById("cal-sum-oxy-count").innerText = sumOxyCount;
+        document.getElementById("cal-sum-oxy-time").innerText = msToHMS(sumOxyMs);
+        document.getElementById("cal-sum-feed-count").innerText = sumFeedCount;
+        document.getElementById("cal-sum-feed-time").innerText = msToHMS(sumFeedMs);
+      });
+    }
+
+    // --- Main Loop ---
+    let lastSaveToCloud = 0;
+
+    setInterval(() => {
+      let nowObj = new Date();
+      let now = nowObj.getTime();
+      document.getElementById("clock").innerText = nowObj.toLocaleTimeString('th-TH');
+
+      // เช็ครีเซ็ตข้ามวัน
+      if(aquaData.date !== getTodayStr()) {
+        aquaData = { 
+          date: getTodayStr(), 
+          light: { ms: 0, count: 0, lastStart: aquaData.light.isOn ? now : null, isOn: aquaData.light.isOn }, 
+          oxy: { ms: 0, count: 0, lastStart: aquaData.oxy.isOn ? now : null, isOn: aquaData.oxy.isOn }, 
+          feed: { ms: 0, count: 0, lastStart: aquaData.feed.isOn ? now : null, isOn: aquaData.feed.isOn } 
+        };
+        saveAquaData();
+      }
+
+      // ดึงข้อมูลการประมวลผลไว้ก่อนเพื่อเซฟลง Cloud
+      let lMs = aquaData.light.ms; if (aquaData.light.isOn && aquaData.light.lastStart) lMs += (now - aquaData.light.lastStart);
+      let lCost = (elecSettings.lightW / 1000) * (lMs / 3600000) * elecSettings.rate;
+
+      let oMs = aquaData.oxy.ms; if (aquaData.oxy.isOn && aquaData.oxy.lastStart) oMs += (now - aquaData.oxy.lastStart);
+      let oCost = (elecSettings.oxyW / 1000) * (oMs / 3600000) * elecSettings.rate;
+
+      let fMs = aquaData.feed.ms; if (aquaData.feed.isOn && aquaData.feed.lastStart) fMs += (now - aquaData.feed.lastStart);
+      let fCost = (elecSettings.feedW / 1000) * (fMs / 3600000) * elecSettings.rate;
+
+      currentTotalCostToday = lCost + oCost + fCost;
+
+      // *เช็คเงื่อนไข: ให้อัปเดตหน้าจอแบบ Real-time เฉพาะตอนที่ Date Picker เลือก "วันนี้" อยู่เท่านั้น*
+      let isViewingToday = (document.getElementById('history-date-picker').value === getYYYYMMDD(new Date()));
+      if (isViewingToday) {
+          document.getElementById('sum-time-light').innerHTML = msToHMS(lMs) + (aquaData.light.isOn ? '<span class="running-badge">กำลังทำงาน</span>' : '');
+          document.getElementById('sum-count-light').innerText = aquaData.light.count;
+          document.getElementById('cost-light').innerText = `ค่าไฟ: ${lCost.toFixed(3)} บาท`;
+
+          document.getElementById('sum-time-oxy').innerHTML = msToHMS(oMs) + (aquaData.oxy.isOn ? '<span class="running-badge">กำลังทำงาน</span>' : '');
+          document.getElementById('sum-count-oxy').innerText = aquaData.oxy.count;
+          document.getElementById('cost-oxy').innerText = `ค่าไฟ: ${oCost.toFixed(3)} บาท`;
+
+          document.getElementById('sum-time-feed').innerHTML = msToHMS(fMs) + (aquaData.feed.isOn ? '<span class="running-badge">กำลังทำงาน</span>' : '');
+          document.getElementById('sum-count-feed').innerText = aquaData.feed.count;
+          document.getElementById('cost-feed').innerText = `ค่าไฟ: ${fCost.toFixed(3)} บาท`;
+      }
+
+      // บันทึกสรุปรายวันลง Firebase อัตโนมัติ (ทุกๆ 1 นาที) เพื่อเก็บเป็นข้อมูลประวัติ
+      if (now - lastSaveToCloud > 60000) {
+        let yyyy_mm = getYYYYMM(nowObj);
+        let dd = getDD(nowObj);
+        
+        db.ref(`/daily_stats/${yyyy_mm}/${dd}`).update({
+          lightMs: lMs,
+          lightCount: aquaData.light.count, 
+          oxyMs: oMs,
+          oxyCount: aquaData.oxy.count,     
+          feedMs: fMs,
+          feedCount: aquaData.feed.count,   
+          cost: currentTotalCostToday.toFixed(3),
+          timestamp: now
+        });
+        lastSaveToCloud = now;
+      }
+
+    }, 1000);
+  </script>
+</body>
+</html>
